@@ -29,7 +29,8 @@
     }
   },
   "activationEvents": [
-    "onLanguage:mermaid"
+    "onLanguage:mermaid",
+    "onLanguage:markdown"
   ],
   "contributes": {
     "languages": [
@@ -317,13 +318,28 @@
           "group": "mermaid@1"
         },
         {
+          "command": "mermaidTree.openPreview",
+          "when": "resourceLangId == markdown && mermaidTree.markdownDiagram",
+          "group": "mermaid@1"
+        },
+        {
           "command": "mermaidTree.showTree",
           "when": "resourceLangId == mermaid",
           "group": "mermaid@2"
         },
         {
+          "command": "mermaidTree.showTree",
+          "when": "resourceLangId == markdown && mermaidTree.markdownDiagram",
+          "group": "mermaid@2"
+        },
+        {
           "command": "mermaidTree.showInDiagram",
           "when": "resourceLangId == mermaid",
+          "group": "mermaid@3"
+        },
+        {
+          "command": "mermaidTree.showInDiagram",
+          "when": "resourceLangId == markdown && mermaidTree.markdownDiagram",
           "group": "mermaid@3"
         },
         {
@@ -440,6 +456,10 @@
         {
           "command": "mermaidTree.showInDiagram",
           "when": "editorLangId == mermaid"
+        },
+        {
+          "command": "mermaidTree.showInDiagram",
+          "when": "editorLangId == markdown && mermaidTree.markdownDiagram"
         },
         {
           "command": "mermaidTree.collapseAllInDiagram",

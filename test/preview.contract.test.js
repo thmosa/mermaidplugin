@@ -618,3 +618,36 @@ test('grupper: med dagre finns plats bredvid gruppen, så titeln visas hel och u
   // Också i LargeState-old, där ELK lägger gruppen tätt mellan grannarna.
   assert.deepEqual(await longTitleGroup({}, 'dagre', true), { overlapsNeighbours: false, titleInside: true, shortened: false, tooltip: undefined, buttonOverTitle: false });
 });
+
+// ------------------------------------------------------------ diagram i en Markdown-fil
+
+/** Listan över diagrammen i verktygsraden: om den syns, namnen och vilket som är valt. */
+const diagramList = () => page.evaluate(() => {
+  const sel = document.getElementById('diagram');
+  const box = sel?.closest('#diagrams');
+  return sel && { shown: !!box && !box.hidden && box.getBoundingClientRect().width > 0, labels: [...sel.options].map(o => o.textContent), index: sel.selectedIndex };
+});
+
+test('markdown: listan över diagrammen syns bara för en Markdown-fil med flera diagram, och ett val skickas till VS Code', async () => {
+  await sendRender({ text: 'flowchart LR\n  a --> b', fit: true, diagrams: { labels: ['Orderflöde – stateDiagram-v2 (line 8)', 'sequenceDiagram (line 18)'], index: 1 } });
+  assert.deepEqual(await diagramList(), { shown: true, labels: ['Orderflöde – stateDiagram-v2 (line 8)', 'sequenceDiagram (line 18)'], index: 1 });
+
+  await page.evaluate(() => { window.__out.length = 0; });
+  await page.selectOption('#diagram', { index: 0 });
+  assert.deepEqual(await page.evaluate(() => window.__out.find(m => m.type === 'chooseBlock')), { type: 'chooseBlock', index: 0 });
+
+  // Ett enda diagram, eller en Mermaid-fil: ingen lista.
+  await sendRender({ text: 'flowchart LR\n  a --> b', fit: true, diagrams: { labels: ['flowchart (line 2)'], index: 0 } });
+  assert.equal((await diagramList()).shown, false);
+  await sendRender({ text: 'flowchart LR\n  a --> b', fit: true });
+  assert.equal((await diagramList()).shown, false);
+});
+
+test('markdown: listan finns i både förhandsvisningen och testsidan', () => {
+  const fs = require('node:fs');
+  const root = path.join(__dirname, '..');
+  for (const file of ['src/extension.ts', 'media/harness.html']) {
+    const src = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.match(src, /<span id="diagrams" hidden>\s*<label for="diagram">Diagram<\/label>\s*<select id="diagram"/, file);
+  }
+});

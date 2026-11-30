@@ -46,3 +46,14 @@ test('dolt: inställningen finns i package.json, av som standard', () => {
   assert.equal(setting.default, false);
   assert.match(setting.description, /[A-Z]/);
 });
+
+test('dolt: i en Markdown-fil har varje diagram sitt eget, och allt glöms när filen stängs', () => {
+  const store = new HiddenStore(memento(), () => false);
+  store.save('file:///a.md#0', ['n:A']);
+  store.save('file:///a.md#1', ['n:B']);
+  store.save('file:///a.mdx#0', ['n:C']);
+  store.forget('file:///a.md');
+  assert.deepEqual(store.load('file:///a.md#0'), []);
+  assert.deepEqual(store.load('file:///a.md#1'), []);
+  assert.deepEqual(store.load('file:///a.mdx#0'), ['n:C'], 'en annan fil vars namn börjar likadant');
+});

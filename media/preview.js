@@ -14,6 +14,9 @@
   const layoutSelect = document.getElementById('layout');
   const lookSelect = document.getElementById('look');
   const themeSelect = document.getElementById('theme');
+  // Diagrammen i en Markdown-fil; syns bara när filen har fler än ett.
+  const diagramBox = document.getElementById('diagrams');
+  const diagramSelect = document.getElementById('diagram');
   let settingTheme = null;    // temat i inställningen, senast det kom från VS Code
 
   // handDrawn-stilen ger noderna klassen rough-node i stället för node.
@@ -499,7 +502,20 @@
     if (action === 'svg' || action === 'png') exportDiagram(action);
   });
   for (const sel of [layoutSelect, lookSelect]) sel.addEventListener('change', () => render(lastText));
+  diagramSelect.addEventListener('change', () => vscode.postMessage({ type: 'chooseBlock', index: diagramSelect.selectedIndex }));
   themeSelect.addEventListener('change', () => { theme = { ...theme, theme: themeSelect.value }; render(lastText); });
+
+  /** Listan över diagrammen i Markdown-filen, med det som visas valt. */
+  function showDiagrams(list) {
+    const labels = list && Array.isArray(list.labels) ? list.labels : [];
+    diagramBox.hidden = labels.length < 2;
+    if (diagramBox.hidden) return;
+    const now = [...diagramSelect.options].map(o => o.textContent);
+    if (now.join('\n') !== labels.join('\n')) {
+      diagramSelect.replaceChildren(...labels.map(l => { const o = document.createElement('option'); o.textContent = l; return o; }));
+    }
+    diagramSelect.selectedIndex = list.index;
+  }
 
   window.addEventListener('message', e => {
     const msg = e.data;
@@ -516,6 +532,7 @@
       if (setting !== settingTheme) { settingTheme = setting; themeSelect.value = setting; }
       theme = { theme: themeSelect.value, themeVariables: msg.themeVariables };
       shortenLongGroupTitles = msg.shortenLongGroupTitles !== false;
+      showDiagrams(msg.diagrams);
       if (msg.fit) { fitNext = true; selected = null; }
       render(msg.text);
     }

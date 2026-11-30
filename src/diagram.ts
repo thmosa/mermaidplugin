@@ -4,6 +4,7 @@ import { FlowModel, parseFlowchart, filterFlowchart } from './parser';
 import { StateModel, parseState, filterState } from './stateParser';
 import { SequenceModel, SequenceRender, parseSequence, filterSequence, filterSequenceDetailed } from './sequenceParser';
 import { ClassModel, parseClass, filterClass } from './classParser';
+import { trimLeading } from './markdown';
 
 export type AnyModel = FlowModel | StateModel | SequenceModel | ClassModel;
 
@@ -24,8 +25,13 @@ export function filterDiagram(model: AnyModel, hidden: ReadonlySet<string>): str
   return filterFlowchart(model as FlowModel, hidden);
 }
 
-/** Det förhandsvisningen behöver: texten och, för sequence, vilka block som ritas i SVG-ordning. */
+/**
+ * Det förhandsvisningen behöver: texten och, för sequence, vilka block som ritas i SVG-ordning. Tomma rader
+ * först tas bort (ett diagram ur Markdown börjar med dem), eftersom frontmatter måste stå på första raden.
+ */
 export function renderInfo(model: AnyModel, hidden: ReadonlySet<string>): SequenceRender {
-  if (model.diagramType === 'sequenceDiagram') return filterSequenceDetailed(model as SequenceModel, hidden);
-  return { text: filterDiagram(model, hidden), blocks: [], rects: [], sections: {} };
+  const info = model.diagramType === 'sequenceDiagram'
+    ? filterSequenceDetailed(model as SequenceModel, hidden)
+    : { text: filterDiagram(model, hidden), blocks: [], rects: [], sections: {} };
+  return { ...info, text: trimLeading(info.text).text };
 }

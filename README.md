@@ -15,6 +15,19 @@ shows: hide parts, collapse groups and focus on one chain of states or classes, 
 
 New to the extension? The [guide](GUIDE.md) walks through the main features with two example diagrams.
 
+## Mermaid in Markdown
+
+Diagrams in ` ```mermaid ` code blocks in a Markdown file work too. Right-click in the file and choose
+**Preview Diagram** or **Show Mermaid Tree**.
+
+- The tree and the preview show the diagram the cursor is in. In ordinary text they keep showing the last one.
+- With more than one diagram in the file, the **Diagram** list in the preview's toolbar names each one by the
+  heading above it. Choosing one moves the cursor there.
+- Hiding and collapsing are kept per diagram. Clicking in the preview or the tree goes to the right line in the
+  Markdown file, and Mermaid's syntax errors and the checks are shown there.
+- Quick fixes, completion and name colors are for `.mmd` and `.mermaid` files only. Rename from the tree works
+  in Markdown too.
+
 ## Supported diagrams
 
 | Diagram | Tree | Hide | Collapse |

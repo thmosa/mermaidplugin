@@ -26,8 +26,8 @@ export class HiddenStore {
     void this.backing.update(KEY, saved);
   }
 
-  /** Filen har stängts. */
+  /** Filen har stängts, med alla diagram i den (uri#n för diagrammen i en Markdown-fil). */
   forget(uri: string) {
-    this.open.delete(uri);
+    for (const k of [...this.open.keys()]) if (k === uri || k.startsWith(`${uri}#`)) this.open.delete(k);
   }
 }

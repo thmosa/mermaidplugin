@@ -17,12 +17,22 @@ import { participantAt, participantChoices, participantCompletion } from './part
 import { LEGEND, semanticTokens } from './semantic';
 import { ChainDirection, chain, chainFamily, defaultChain, focusHidden, participantFocusHidden } from './chain';
 import { ownNameProblem, ownNameSuggestion, sharedStates } from './sharedStates';
+import { blockAt, blockLabel, blockText, mermaidBlocks, trimLeading } from './markdown';
 
 const SEMANTIC_LEGEND = new vscode.SemanticTokensLegend(LEGEND.tokenTypes, LEGEND.tokenModifiers);
 
 
 function isMermaid(doc: vscode.TextDocument): boolean {
   return doc.languageId === 'mermaid' || /\.(mmd|mermaid)$/i.test(doc.fileName);
+}
+
+function isMarkdown(doc: vscode.TextDocument): boolean {
+  return doc.languageId === 'markdown';
+}
+
+/** En Markdown-fil med minst ett mermaid-block. */
+function hasDiagram(doc: vscode.TextDocument): boolean {
+  return isMarkdown(doc) && mermaidBlocks(doc.getText()).length > 0;
 }
 
 // ---------------------------------------------------------------- flera klassdiagram tillsammans
@@ -100,15 +110,69 @@ class DiagramState {
       () => vscode.workspace.getConfiguration('mermaidTree').get<boolean>('rememberHiddenState', false));
   }
 
-  setDocument(doc: vscode.TextDocument) {
-    if (this.doc?.uri.toString() === doc.uri.toString()) return;
+  /** Diagrammet som visas i en Markdown-fil (index bland mermaid-blocken), -1 för en Mermaid-fil. */
+  block = -1;
+  /** Senast visade diagram per Markdown-fil. */
+  private readonly chosen = new Map<string, number>();
+
+  /** Nyckeln för det dolda: filen, och i en Markdown-fil vilket diagram. */
+  get key(): string {
+    return this.doc ? `${this.doc.uri.toString()}${this.block >= 0 ? `#${this.block}` : ''}` : '';
+  }
+
+  /**
+   * Diagramtexten. I en Markdown-fil är allt utom det valda blocket tomma rader, så att radnumren
+   * är Markdown-filens.
+   */
+  text(doc = this.doc): string {
+    if (!doc) return '';
+    const text = doc.getText();
+    if (!isMarkdown(doc)) return text;
+    const blocks = mermaidBlocks(text);
+    const i = doc === this.doc ? this.block : this.chosen.get(doc.uri.toString()) ?? 0;
+    return blocks[i] ? blockText(text, blocks[i]) : '';
+  }
+
+  /** Diagrammen i Markdown-filen som visas, med namn till listan i förhandsvisningen. */
+  blockList(): { labels: string[]; index: number } | undefined {
+    if (!this.doc || !isMarkdown(this.doc)) return undefined;
+    const text = this.doc.getText();
+    const blocks = mermaidBlocks(text);
+    return { labels: blocks.map((_, i) => blockLabel(blocks, i, text)), index: this.block };
+  }
+
+  /** Raden där det valda diagrammets kod börjar. */
+  blockStart(): number | undefined {
+    if (!this.doc || this.block < 0) return undefined;
+    return mermaidBlocks(this.doc.getText())[this.block]?.start;
+  }
+
+  /**
+   * Visar filen. I en Markdown-fil: diagrammet på raden `line`, eller med `index` ett bestämt diagram;
+   * annars det som visades senast.
+   */
+  setDocument(doc: vscode.TextDocument, line?: number, index?: number) {
+    let block = -1;
+    if (isMarkdown(doc)) {
+      const blocks = mermaidBlocks(doc.getText());
+      const previous = this.chosen.get(doc.uri.toString()) ?? 0;
+      block = index !== undefined && blocks[index] ? index : blockAt(blocks, line ?? -10, previous);
+      if (block >= 0) this.chosen.set(doc.uri.toString(), block);
+    }
+    if (this.doc?.uri.toString() === doc.uri.toString() && this.block === block) return;
     this.doc = doc;
-    this.hidden = new Set(this.store.load(doc.uri.toString()));
+    this.block = block;
+    this.hidden = new Set(this.store.load(this.key));
     this.reparse();
   }
 
   reparse() {
-    this.model = this.doc ? parseDiagram(this.doc.getText()) : undefined;
+    // Ett block kan ha försvunnit medan man skrev: visa det första i stället.
+    if (this.doc && isMarkdown(this.doc)) {
+      const n = mermaidBlocks(this.doc.getText()).length;
+      if (this.block >= n) { this.block = n ? 0 : -1; this.hidden = new Set(this.store.load(this.key)); }
+    }
+    this.model = this.doc ? parseDiagram(this.text()) : undefined;
     this.changed.fire();
   }
 
@@ -116,7 +180,7 @@ class DiagramState {
   closed(uri: vscode.Uri) {
     this.store.forget(uri.toString());
     if (this.doc?.uri.toString() !== uri.toString()) return;
-    this.hidden = new Set(this.store.load(uri.toString()));
+    this.hidden = new Set(this.store.load(this.key));
     this.changed.fire();
   }
 
@@ -165,7 +229,7 @@ class DiagramState {
   }
 
   private commit() {
-    if (this.doc) this.store.save(this.doc.uri.toString(), [...this.hidden]);
+    if (this.doc) this.store.save(this.key, [...this.hidden]);
     this.changed.fire();
   }
 }
@@ -409,7 +473,21 @@ class Preview {
       if (msg.type === 'edgeClicked' && Array.isArray(msg.texts)) this.onEdgeClicked(msg.texts.map(String), Number(msg.index));
       if (msg.type === 'export') void this.save(msg.format, msg.data);
       if (msg.type === 'exportFailed') void vscode.window.showErrorMessage(`Could not export the diagram: ${msg.message}`);
+      if (msg.type === 'chooseBlock') void this.chooseBlock(Number(msg.index));
     });
+  }
+
+  /** Ett annat diagram i Markdown-filen: visa det, och flytta markören dit så att editorn följer med. */
+  private async chooseBlock(index: number) {
+    const doc = this.state.doc;
+    if (!doc || !isMarkdown(doc)) return;
+    this.state.setDocument(doc, undefined, index);
+    const line = this.state.blockStart();
+    if (line === undefined) return;
+    const column = vscode.window.visibleTextEditors.find(e => e.document === doc)?.viewColumn;
+    const editor = await vscode.window.showTextDocument(doc, { viewColumn: column ?? vscode.ViewColumn.One, preserveFocus: true });
+    editor.selection = new vscode.Selection(line, 0, line, 0);
+    editor.revealRange(new vscode.Range(line, 0, line, 0), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
   }
 
   /** Sparar exporten bredvid diagramfilen, med samma namn som förslag. */
@@ -438,7 +516,7 @@ class Preview {
   show(shown: Exclude<Shown, { hidden: string }>) {
     this.open();
     const msg = shown.kind === 'edgeText' ? { ...shown, type: 'focusEdge' } : { type: 'focus', kind: shown.kind, id: shown.id };
-    if (this.ready && this.shown === this.state.doc?.uri.toString()) void this.panel?.webview.postMessage(msg);
+    if (this.ready && this.shown === this.state.key) void this.panel?.webview.postMessage(msg);
     else this.pendingShow = msg;
   }
 
@@ -457,11 +535,13 @@ class Preview {
       themeVariables: cfg.get<Record<string, unknown>>('themeVariables', {}),
       shortenLongGroupTitles: cfg.get<boolean>('shortenLongGroupTitles', true),
     };
-    // En annan fil än förra gången: visa hela diagrammet (Fit) i stället för att behålla zoomen.
-    const uri = this.state.doc.uri.toString();
-    const fit = uri !== this.shown;
-    this.shown = uri;
-    void this.panel.webview.postMessage({ type: 'render', ...this.state.rendered(), ...theme, fit });
+    // En annan fil, eller ett annat diagram i Markdown-filen, än förra gången: visa hela diagrammet (Fit)
+    // i stället för att behålla zoomen.
+    const key = this.state.key;
+    const fit = key !== this.shown;
+    this.shown = key;
+    const diagrams = this.state.blockList();
+    void this.panel.webview.postMessage({ type: 'render', ...this.state.rendered(), ...theme, fit, diagrams });
   }
 
   private html(webview: vscode.Webview, media: vscode.Uri, mermaidDist: vscode.Uri): string {
@@ -497,6 +577,11 @@ ${TOOLBAR_HTML}
 }
 
 const TOOLBAR_HTML = `<div id="toolbar">
+  <span id="diagrams" hidden>
+  <label for="diagram">Diagram</label>
+  <select id="diagram" title="The mermaid code blocks in this Markdown file. The preview also follows the cursor."></select>
+  <span class="sep"></span>
+</span>
   <button data-action="out" title="Zoom out (-)">−</button>
   <button data-action="in" title="Zoom in (+)">+</button>
   <button data-action="fit" title="Fit to window (0)">Fit</button>
@@ -645,7 +730,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     const m = state.model;
     if (!doc || !m) return;
     const version = doc.version;
-    const text = doc.getText();
+    const text = state.text();
+    const block = state.block;
     const found = (check('letterCase') ? caseConflicts(text, m) : []).map(c => {
       const d = toDiagnostic(c, 'Mermaid Tree');
       d.code = CASE;
@@ -692,10 +778,13 @@ export function activate(ctx: vscode.ExtensionContext) {
       found.push(d);
     }
     let err = null;
-    try { err = await checkSyntax(text); } catch { /* Mermaid kunde inte laddas; visa bara våra egna fel */ }
+    // I Markdown börjar texten med tomma rader, men frontmatter måste stå först; felets rad flyttas tillbaka.
+    const checked = isMarkdown(doc) ? trimLeading(text) : { text, offset: 0 };
+    try { err = await checkSyntax(checked.text); } catch { /* Mermaid kunde inte laddas; visa bara våra egna fel */ }
     // En nyare version av texten hann komma medan Mermaid tolkade; den uppdaterar själv.
-    if (doc !== state.doc || doc.version !== version) return;
-    const syntax = err && syntaxDiagnostic(err, text);
+    if (doc !== state.doc || doc.version !== version || block !== state.block) return;
+    const syntax = err && syntaxDiagnostic(err, checked.text);
+    if (syntax) syntax.line += checked.offset;
     diagnostics.set(doc.uri, syntax ? [toDiagnostic(syntax, 'Mermaid'), ...found] : found);
   };
   state.onDidChange(() => void updateDiagnostics());
@@ -704,7 +793,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     if (e.affectsConfiguration('mermaidTree.preview')) preview.update();
   }));
   // Diagramtypen visas bredvid panelens namn i stället för som en egen rotnod.
-  state.onDidChange(() => { view.description = state.model?.diagramType || undefined; });
+  state.onDidChange(() => {
+    const list = state.blockList();
+    const which = list && list.labels.length > 1 ? `${list.index + 1}/${list.labels.length}` : '';
+    view.description = [state.model?.diagramType, which].filter(Boolean).join(' · ') || undefined;
+  });
   // Change Participant visas bara i sequence diagram.
   state.onDidChange(() => void vscode.commands.executeCommand('setContext', 'mermaidTree.sequence', state.model?.diagramType === 'sequenceDiagram'));
   // Combine Class Diagrams visas i högerklicksmenyn bara i klassdiagram.
@@ -724,6 +817,13 @@ export function activate(ctx: vscode.ExtensionContext) {
   state.onDidChange(showSearch);
 
   const track = (editor: vscode.TextEditor | undefined) => {
+    if (editor && isMarkdown(editor.document)) {
+      const blocks = hasDiagram(editor.document);
+      void vscode.commands.executeCommand('setContext', 'mermaidTree.markdownDiagram', blocks);
+      if (blocks) state.setDocument(editor.document, editor.selection.active.line);
+      return;
+    }
+    if (editor) void vscode.commands.executeCommand('setContext', 'mermaidTree.markdownDiagram', false);
     if (!editor || !isMermaid(editor.document)) return;
     // Ett klick i en sammanslagen vy öppnar källfilen; vyn ska ligga kvar i trädet och förhandsvisningen.
     if (state.doc && combined.includes(state.doc.uri, editor.document.uri)) return;
@@ -759,6 +859,8 @@ export function activate(ctx: vscode.ExtensionContext) {
       return watcher;
     })(),
     vscode.window.onDidChangeActiveTextEditor(track),
+    // I Markdown byter trädet och förhandsvisningen diagram när markören flyttas till ett annat block.
+    vscode.window.onDidChangeTextEditorSelection(e => { if (isMarkdown(e.textEditor.document) && e.textEditor === vscode.window.activeTextEditor) track(e.textEditor); }),
     vscode.workspace.onDidChangeTextDocument(e => {
       if (e.document !== state.doc) return;
       clearTimeout(timer);
@@ -797,14 +899,14 @@ export function activate(ctx: vscode.ExtensionContext) {
 
     vscode.commands.registerCommand('mermaidTree.openPreview', (uri?: vscode.Uri) => {
       const doc = uri ? vscode.workspace.textDocuments.find(d => d.uri.toString() === uri.toString()) : vscode.window.activeTextEditor?.document;
-      if (doc && isMermaid(doc)) state.setDocument(doc);
-      if (!state.doc) { void vscode.window.showInformationMessage('Open a .mmd or .mermaid file first.'); return; }
+      if (doc && (isMermaid(doc) || hasDiagram(doc))) state.setDocument(doc, vscode.window.activeTextEditor?.document === doc ? vscode.window.activeTextEditor.selection.active.line : undefined);
+      if (!state.doc) { void vscode.window.showInformationMessage('Open a .mmd or .mermaid file, or a Markdown file with a mermaid code block, first.'); return; }
       preview.open();
     }),
 
     vscode.commands.registerCommand('mermaidTree.showTree', async (uri?: vscode.Uri) => {
       const doc = uri ? vscode.workspace.textDocuments.find(d => d.uri.toString() === uri.toString()) : vscode.window.activeTextEditor?.document;
-      if (doc && isMermaid(doc)) state.setDocument(doc);
+      if (doc && (isMermaid(doc) || hasDiagram(doc))) state.setDocument(doc, vscode.window.activeTextEditor?.document === doc ? vscode.window.activeTextEditor.selection.active.line : undefined);
       await vscode.commands.executeCommand('mermaidTree.structure.focus');
     }),
 
@@ -914,12 +1016,13 @@ export function activate(ctx: vscode.ExtensionContext) {
         }
       } else {
         const editor = vscode.window.activeTextEditor;
-        if (!editor || !isMermaid(editor.document)) return;
+        if (!editor || !(isMermaid(editor.document) || hasDiagram(editor.document))) return;
         const doc = editor.document;
-        const inCombined = state.doc !== undefined && combined.includes(state.doc.uri, doc.uri);
-        if (!inCombined) state.setDocument(doc);
         const pos = editor.selection.active;
-        const found = targetAt(doc.getText(), parseDiagram(doc.getText()), pos.line, pos.character);
+        const inCombined = state.doc !== undefined && combined.includes(state.doc.uri, doc.uri);
+        if (!inCombined) state.setDocument(doc, pos.line);
+        const text = state.text(doc);
+        const found = targetAt(text, parseDiagram(text), pos.line, pos.character);
         // I en källfil till en sammanslagen vy: samma pil i den sammanslagna modellen.
         target = found?.kind === 'edge' && inCombined
           ? (() => {
@@ -1220,7 +1323,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.commands.registerCommand('mermaidTree.renameItem', async (item?: Item) => {
       const target = item ?? view.selection[0];
       const doc = state.doc;
-      const m = doc && parseDiagram(doc.getText());
+      const m = doc && parseDiagram(state.text(doc));
       if (!doc || !m || (target?.kind !== 'node' && target?.kind !== 'subgraph')) return;
       // En namespace visar och byter bara sitt sista segment.
       const current = /^classDiagram/.test(m.diagramType) && m.subgraphs.has(target.id) ? target.id.slice(target.id.lastIndexOf('.') + 1) : target.id;
@@ -1228,11 +1331,11 @@ export function activate(ctx: vscode.ExtensionContext) {
         title: `Rename "${current}"`,
         prompt: 'New name. Labels, messages and comments are not changed.',
         value: current,
-        validateInput: v => v === current ? undefined : rename(doc.getText(), m, target.id, v).error,
+        validateInput: v => v === current ? undefined : rename(state.text(doc), m, target.id, v).error,
       });
       if (newName === undefined || newName === current) return;
       try {
-        await vscode.workspace.applyEdit(renameEdit(doc, parseDiagram(doc.getText()), target.id, newName));
+        await vscode.workspace.applyEdit(renameEdit(doc, parseDiagram(state.text(doc)), target.id, newName));
       } catch (e) {
         void vscode.window.showErrorMessage(String((e as Error).message));
       }
@@ -1241,6 +1344,7 @@ export function activate(ctx: vscode.ExtensionContext) {
 
   /** Byter alla namn i filen som går att rätta till vald stil, som ett steg att ångra. Ger antalet. */
   async function fixAllNaming(doc: vscode.TextDocument): Promise<number> {
+    if (isMarkdown(doc)) return 0;
     const r = fixAll(doc.getText(), namingStyle());
     if (!r.renamed.length) return 0;
     const edit = new vscode.WorkspaceEdit();
@@ -1253,7 +1357,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   /** Ändringarna för ett namnbyte. Det som är dolt och hopfällt följer med till det nya namnet. */
   function renameEdit(doc: vscode.TextDocument, m: AnyModel, id: string, newName: string): vscode.WorkspaceEdit {
     if (doc.uri.scheme === COMBINED_SCHEME) throw new Error(READ_ONLY);
-    const r = rename(doc.getText(), m, id, newName);
+    const r = rename(state.text(doc), m, id, newName);
     if (r.error !== undefined) throw new Error(r.error);
     const edit = new vscode.WorkspaceEdit();
     for (const e of r.edits) edit.replace(doc.uri, new vscode.Range(e.line, e.start, e.line, e.end), newName);
