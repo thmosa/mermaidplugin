@@ -163,3 +163,43 @@ test('fokus döljer inte en grupp som kedjan når via en pil, eller som har någ
   const inner = focusHidden(m, chain(m, { kind: 'node', id: 'y' }, 'both', 1));
   assert.ok(!inner.includes('s:Outer') && !inner.includes('s:Inner'), `${inner}`);
 });
+
+// ------------------------------------------------------------ fokus i sekvensdiagram
+
+const { participantFocusHidden } = require('../out/chain');
+const { filterDiagram } = require('../out/diagram');
+
+const SEQ = `sequenceDiagram
+  participant A
+  participant B
+  participant C
+  participant D
+  A->>B: hej
+  loop varje sekund
+    B->>C: poll
+    C->>D: fråga
+  end
+  alt ok
+    D->>C: svar
+  else fel
+    C->>B: fel
+  end
+  B-->>A: klart`;
+
+test('fokus i sekvens: bara deltagarens egna meddelanden, och block utan dem försvinner', () => {
+  const m = parseDiagram(SEQ);
+  const out = filterDiagram(m, new Set(participantFocusHidden(m, 'A')));
+  assert.match(out, /A->>B: hej/);
+  assert.match(out, /B-->>A: klart/);
+  for (const gone of ['poll', 'fråga', 'svar', 'fel', 'loop', 'alt', 'participant C', 'participant D']) {
+    assert.ok(!out.includes(gone), `${gone} ska döljas:\n${out}`);
+  }
+});
+
+test('fokus i sekvens: grenar utan deltagarens meddelanden tas bort, meddelanden mellan grannarna döljs', () => {
+  const m = parseDiagram(SEQ);
+  const out = filterDiagram(m, new Set(participantFocusHidden(m, 'C')));
+  for (const kept of ['loop', 'poll', 'fråga', 'svar', 'fel']) assert.ok(out.includes(kept), `${kept} ska synas:\n${out}`);
+  // B och D är grannar till C, men A->>B och B-->>A rör inte C.
+  for (const gone of ['hej', 'klart', 'participant A']) assert.ok(!out.includes(gone), `${gone} ska döljas:\n${out}`);
+});

@@ -1,6 +1,6 @@
 // Focus: noderna man når från en nod eller grupp genom pilarna, ut, in eller in och ut.
 
-import { DiagramModel, groupMembers, nodeKey, subgraphKey } from './parser';
+import { DiagramModel, edgeKey, groupMembers, nodeKey, subgraphKey } from './parser';
 
 export { arrowDirection } from './arrow';
 
@@ -83,5 +83,18 @@ export function focusHidden(model: DiagramModel, keep: ReadonlySet<string>): str
   return [
     ...[...model.nodes.keys()].filter(id => !keep.has(id)).map(nodeKey),
     ...[...model.subgraphs.keys()].filter(id => !keptGroups.has(id)).map(subgraphKey),
+  ];
+}
+
+/**
+ * Focus på en deltagare i ett sekvensdiagram: bara deltagarens egna meddelanden och de deltagare de går
+ * till eller kommer från. Meddelanden mellan grannarna döljs; block och grenar som blir tomma tas bort.
+ */
+export function participantFocusHidden(model: DiagramModel, id: string): string[] {
+  const own = model.edges.filter(e => e.from === id || e.to === id);
+  const keep = new Set([id, ...own.flatMap(e => [e.from, e.to])]);
+  return [
+    ...[...model.nodes.keys()].filter(n => !keep.has(n)).map(nodeKey),
+    ...model.edges.filter(e => !own.includes(e)).map(e => edgeKey(e.key)),
   ];
 }

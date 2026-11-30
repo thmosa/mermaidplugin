@@ -15,7 +15,7 @@ import { MergeConflict, MergeResult, mergeClassDiagrams } from './mergeClass';
 import { Shown, Target, resolveTarget, targetAt } from './showInDiagram';
 import { participantAt, participantChoices, participantCompletion } from './participant';
 import { LEGEND, semanticTokens } from './semantic';
-import { ChainDirection, chain, chainFamily, defaultChain, focusHidden } from './chain';
+import { ChainDirection, chain, chainFamily, defaultChain, focusHidden, participantFocusHidden } from './chain';
 import { ownNameProblem, ownNameSuggestion, sharedStates } from './sharedStates';
 
 const SEMANTIC_LEGEND = new vscode.SemanticTokensLegend(LEGEND.tokenTypes, LEGEND.tokenModifiers);
@@ -866,6 +866,12 @@ export function activate(ctx: vscode.ExtensionContext) {
       const m = state.model;
       const target = item ?? view.selection[0];
       if (!m || (target?.kind !== 'node' && target?.kind !== 'subgraph')) return;
+      // I sekvensdiagram knyter meddelandena ihop alla deltagare, så där visas bara deltagarens egna.
+      if (m.diagramType === 'sequenceDiagram' && target.kind === 'node') {
+        state.replaceHidden(participantFocusHidden(m, target.id));
+        preview.focus(target.kind, target.id, true);
+        return;
+      }
       // Alltid det generella: in och ut, hela kedjan. Specialfall väljs med Focus… (showChain).
       const { direction, steps } = defaultChain(m.diagramType);
       const keep = chain(m, { kind: target.kind, id: target.id }, direction, steps);

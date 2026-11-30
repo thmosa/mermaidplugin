@@ -34,7 +34,9 @@ Other diagram types are shown in the preview but have no tree yet.
   everything that leads there and everything that comes after, each followed in its own direction.
   Something linked only through a side branch, like `c` in `B --> a` and `B --> c` when you focus on `a`, is
   left out. From a group the chain starts in everything inside it, and arrows to and from a composite state
-  or subgraph also count for what is inside it.
+  or subgraph also count for what is inside it. In sequence diagrams, where the messages link almost every
+  participant, Focus on a participant shows only its own messages and the participants they go to or come
+  from; `loop`, `alt` and other blocks without any of them are left out.
 - **Show Closest Objects** (right-click a row) shows only what is directly linked, one arrow in or out.
 - **Custom Focus…** (right-click a row) chooses **Out only**, **In only** or **In and out**, for 1, 2 or 3
   steps or the whole chain. The last choice is preselected next time, per diagram type.
