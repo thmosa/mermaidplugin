@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0
+
+- **Mermaid in Markdown**: diagrams in ` ```mermaid ` code blocks in a Markdown file get the tree and the
+  preview. They show the diagram the cursor is in, and with more than one diagram in the file the **Diagram**
+  list in the preview's toolbar chooses between them, named by the heading above each. Hiding and collapsing
+  are kept per diagram, and clicks, checks and syntax errors go to the right line in the Markdown file. Right-click
+  in the file for **Preview Diagram** and **Show Mermaid Tree**.
+- **Focus in sequence diagrams**: Focus on a participant shows only its own messages and the participants they
+  go to or come from. Messages between the others, and `loop`, `alt` and other blocks without any of the
+  participant's messages, are hidden. Before, the messages linked almost every participant, so nothing was
+  hidden. Other diagram types are unchanged.
+
 ## 0.7.2
 
 - **Long group titles**: a group with a long title no longer covers its neighbours. It first grows into free space
