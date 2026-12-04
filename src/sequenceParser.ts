@@ -280,6 +280,8 @@ export interface SequenceRender {
   rects: string[];
   /** Grenarna som ritas för varje block, i samma ordning som dess sectionTitle i SVG:n. */
   sections: Record<string, string[]>;
+  /** Raden i koden för varje anteckning som ritas, i SVG:ns ordning; -1 för anteckningen i ett hopfällt block. */
+  notes: number[];
 }
 
 /**
@@ -335,6 +337,7 @@ export function filterSequenceDetailed(model: SequenceModel, hidden: ReadonlySet
   const drawnBlocks: string[] = [];
   const drawnRects: string[] = [];
   const drawnSections: Record<string, string[]> = {};
+  const drawnNotes: number[] = [];
   // > 0 inne i ett dolt eller hopfällt block: allt utom numrering hoppas över.
   let suppressed = 0;
   const top = () => frames[frames.length - 1];
@@ -370,7 +373,7 @@ export function filterSequenceDetailed(model: SequenceModel, hidden: ReadonlySet
     }
   };
 
-  for (const line of model.lines) {
+  for (const [k, line] of model.lines.entries()) {
     if (suppressed > 0) {
       if (line.kind === 'blockStart') suppressed++;
       // Slutet på ett hopfällt block, eller nästa gren efter en hopfälld gren, hanteras som vanligt.
@@ -394,7 +397,7 @@ export function filterSequenceDetailed(model: SequenceModel, hidden: ReadonlySet
         if (suppressor(line.id)?.id !== line.id) break;
         // Hopfälld gren: rubriken behålls med en anteckning i stället för innehållet.
         const note = heads.get(line.id);
-        if (note) content(note.text);
+        if (note) { content(note.text); drawnNotes.push(-1); }
         suppressed = 1;
         suppressedFrame = true;
         suppressedSection = true;
@@ -434,6 +437,7 @@ export function filterSequenceDetailed(model: SequenceModel, hidden: ReadonlySet
         const ids = line.ids.filter(id => !gone(id));
         if (!ids.length) break;
         content(ids.length === line.ids.length ? line.text : `${line.indent}${line.word} ${line.pos} ${ids.join(',')}:${line.rest}`);
+        drawnNotes.push(k);
         break;
       }
       case 'boxStart':
@@ -446,7 +450,7 @@ export function filterSequenceDetailed(model: SequenceModel, hidden: ReadonlySet
           const first = `${line.id}:0`;
           if (suppressor(first)?.id === first) {
             const note = heads.get(first);
-            if (note) content(note.text);
+            if (note) { content(note.text); drawnNotes.push(-1); }
             suppressed = 1;
             suppressedFrame = true;
             suppressedSection = true;
@@ -461,6 +465,7 @@ export function filterSequenceDetailed(model: SequenceModel, hidden: ReadonlySet
         if (note) {
           frames.push({ header: line.text, id: line.id, buf: [], content: false });
           content(note.text);
+          drawnNotes.push(-1);
         }
         break;
       }
@@ -495,5 +500,5 @@ export function filterSequenceDetailed(model: SequenceModel, hidden: ReadonlySet
   }
   // Utan något dolt ska texten vara exakt som den var.
   const text = model.supported && hidden.size > 0 ? frames[0].buf.join('\n') : model.lines.map(l => l.text).join('\n');
-  return { text, blocks: drawnBlocks, rects: drawnRects, sections: drawnSections };
+  return { text, blocks: drawnBlocks, rects: drawnRects, sections: drawnSections, notes: drawnNotes };
 }

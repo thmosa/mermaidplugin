@@ -651,3 +651,39 @@ test('markdown: listan finns i både förhandsvisningen och testsidan', () => {
     assert.match(src, /<span id="diagrams" hidden>\s*<label for="diagram">Diagram<\/label>\s*<select id="diagram"/, file);
   }
 });
+
+// ------------------------------------------------------------ anteckningar i sekvensdiagram
+
+const NOTES_SEQ = `sequenceDiagram
+  participant A
+  participant B
+  participant C
+  Note over A,B: start
+  A->>B: hej
+  loop L
+    Note right of B: inne i loopen
+    B->>C: poll
+  end
+  Note left of C: bara C
+  Note over A: slut`;
+
+/** Klickar mitt på anteckningen med texten och ger det som skickades till VS Code. */
+async function clickNote(text) {
+  const box = await page.evaluate(text => {
+    const t = [...document.querySelectorAll('#stage svg .noteText')].find(e => e.textContent.trim() === text);
+    const r = t.closest('g').querySelector('rect.note').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + 3 };
+  }, text);
+  await page.evaluate(() => { window.__out.length = 0; });
+  await page.mouse.click(box.x, box.y);
+  return page.evaluate(() => window.__out.find(m => m.type === 'clicked'));
+}
+
+test('anteckning: ritas i kodens ordning, och ett klick skickar vilken i ordningen den är', async () => {
+  await sendRender({ text: NOTES_SEQ, fit: true });
+  const texts = await page.evaluate(() => [...document.querySelectorAll('#stage svg rect.note')].map(r => r.closest('g').querySelector('.noteText')?.textContent.trim()));
+  assert.deepEqual(texts, ['start', 'inne i loopen', 'bara C', 'slut']);
+  for (const [i, text] of texts.entries()) {
+    assert.deepEqual(await clickNote(text), { type: 'clicked', kind: 'note', id: i, toggle: false, branch: false }, text);
+  }
+});

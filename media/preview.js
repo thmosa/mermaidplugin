@@ -141,6 +141,7 @@
       return null;
     }
     if (kind === 'edgeText') return Labels.edgeTexts(svg)[id]?.el || null;
+    if (kind === 'note') return svg.querySelectorAll('rect.note')[id] || null;
     if (kind === 'subgraph') {
       const re = new RegExp(`-state-${reEscape(id)}-\\d+$`);
       return [...svg.querySelectorAll(CLUSTER_SEL)]
@@ -199,6 +200,10 @@
   function identify(el) {
     const block = identifyBlock(el);
     if (block) return block;
+    // Sequence: en anteckning; id är dess plats bland anteckningarna, som Mermaid ritar i kodens ordning.
+    const noteGroup = (el.matches('rect.note') || el.closest('.noteText')) && el.closest('g');
+    const noteRect = noteGroup && noteGroup.querySelector('rect.note');
+    if (noteRect) return { kind: 'note', id: [...svg.querySelectorAll('rect.note')].indexOf(noteRect) };
     // Texten på en pil (övergång, relation, meddelande); id är dess plats bland piltexterna.
     const index = Labels.edgeTextIndex(svg, el);
     if (index >= 0) return { kind: 'edgeText', id: index };

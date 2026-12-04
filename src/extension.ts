@@ -208,7 +208,7 @@ class DiagramState {
 
   /** Texten att rendera, och för sequence vilka block som ritas och vilka av dem som är hopfällda. */
   rendered(): SequenceRender & { collapsed: string[]; toggles: { id: string; collapsed: boolean }[]; collapsible: number } {
-    if (!this.doc || !this.model) return { text: '', blocks: [], rects: [], sections: {}, collapsed: [], toggles: [], collapsible: 0 };
+    if (!this.doc || !this.model) return { text: '', blocks: [], rects: [], sections: {}, notes: [], collapsed: [], toggles: [], collapsible: 0 };
     const info = renderInfo(this.model, this.hidden);
     const drawn = [...info.blocks, ...info.rects, ...Object.values(info.sections).flat(), ...info.blocks.map(id => `${id}:0`)];
     return {
@@ -441,7 +441,7 @@ class Preview {
   constructor(
     private readonly ctx: vscode.ExtensionContext,
     private readonly state: DiagramState,
-    private readonly onClicked: (kind: 'node' | 'subgraph' | 'block', id: string, toggle: boolean, branch: boolean) => void,
+    private readonly onClicked: (kind: 'node' | 'subgraph' | 'block' | 'note', id: string, toggle: boolean, branch: boolean) => void,
     private readonly onEdgeClicked: (texts: string[], index: number) => void,
   ) {
     state.onDidChange(() => this.update());
@@ -678,6 +678,12 @@ export function activate(ctx: vscode.ExtensionContext) {
   let edgeFromPreview: string | undefined;
 
   const preview = new Preview(ctx, state, (clickedKind, clickedId, toggle, branch) => {
+    // En anteckning: id är dess plats bland de ritade anteckningarna; den i ett hopfällt block har ingen rad.
+    if (clickedKind === 'note') {
+      const line = state.rendered().notes[Number(clickedId)];
+      if (line !== undefined && line >= 0) revealLine(line);
+      return;
+    }
     // Klick på blockets titel gäller huvudgrenen när blocket har fler grenar.
     const m0 = state.model;
     const id = branch && m0 && isSequence(m0) && m0.blocks.has(`${clickedId}:0`) ? `${clickedId}:0` : clickedId;

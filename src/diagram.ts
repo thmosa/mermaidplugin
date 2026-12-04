@@ -32,6 +32,6 @@ export function filterDiagram(model: AnyModel, hidden: ReadonlySet<string>): str
 export function renderInfo(model: AnyModel, hidden: ReadonlySet<string>): SequenceRender {
   const info = model.diagramType === 'sequenceDiagram'
     ? filterSequenceDetailed(model as SequenceModel, hidden)
-    : { text: filterDiagram(model, hidden), blocks: [], rects: [], sections: {} };
+    : { text: filterDiagram(model, hidden), blocks: [], rects: [], sections: {}, notes: [] };
   return { ...info, text: trimLeading(info.text).text };
 }

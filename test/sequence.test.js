@@ -286,7 +286,7 @@ test('sequence: autonumber inne i ett hopfällt block ligger kvar så att numrer
 
 test('sequence: ritade block i SVG-ordning, block när de stängs och rect omvänt', () => {
   const m = parseSequence(blocks);
-  assert.deepEqual(filterSequenceDetailed(m, new Set()), { text: blocks, blocks: ['block1', 'block0'], rects: ['block2'], sections: { block0: ['block0:1'] } });
+  assert.deepEqual(filterSequenceDetailed(m, new Set()), { text: blocks, blocks: ['block1', 'block0'], rects: ['block2'], sections: { block0: ['block0:1'] }, notes: [11] });
   // Tomma grenar ritas inte, så rubrikerna i SVG:n är bara de som finns kvar.
   const three = parseSequence('sequenceDiagram\n  alt a\n    A->>B: 1\n  else b\n    A->>C: 2\n  else c\n    B->>A: 3\n  end');
   assert.deepEqual(filterSequenceDetailed(three, new Set([nodeKey('C')])).sections, { block0: ['block0:2'] });
@@ -298,4 +298,31 @@ test('sequence: ritade block i SVG-ordning, block när de stängs och rect omvä
 
 test('sequence: fokusläge använder meddelanden som grannar', () => {
   assert.deepEqual([...neighborhood(parseSequence(demo), 'U', 1)].sort(), ['API', 'U']);
+});
+
+// ------------------------------------------------------------ anteckningar: klick i bilden går till raden
+
+const NOTES = `sequenceDiagram
+  participant A
+  participant B
+  participant C
+  Note over A,B: start
+  A->>B: hej
+  loop L
+    Note right of B: inne i loopen
+    B->>C: poll
+  end
+  Note left of C: bara C
+  Note over A: slut`;
+
+test('sequence: anteckningarna som ritas, i ordning, med raden i koden', () => {
+  const m = parseSequence(NOTES);
+  assert.deepEqual(filterSequenceDetailed(m, new Set()).notes, [4, 7, 10, 11]);
+  // En anteckning som bara gäller en dold deltagare ritas inte.
+  assert.deepEqual(filterSequenceDetailed(m, new Set([nodeKey('C')])).notes, [4, 7, 11]);
+});
+
+test('sequence: anteckningen i ett hopfällt block har ingen egen rad (-1)', () => {
+  const m = parseSequence(NOTES);
+  assert.deepEqual(filterSequenceDetailed(m, new Set([collapseKey('block0')])).notes, [4, -1, 10, 11]);
 });
