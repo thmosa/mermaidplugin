@@ -59,3 +59,10 @@ test('förslag: bara i sequence diagram', () => {
   const text = 'flowchart LR\n  A --> B\n  ';
   assert.equal(participantCompletion(text, parseDiagram(text), 2, 2), undefined);
 });
+
+test('förslag: listan kommer medan man skriver i Mermaid-filer, även när ett AI-tillägg ger förslag i texten', () => {
+  // VS Codes standard för "other" är offWhenInlineCompletions: med Copilot kommer inga förslag förrän ett
+  // tecken som > öppnar listan. I Mermaid-filer slås de på, men inte i kommentarer och strängar.
+  const pkg = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.deepEqual(pkg.contributes.configurationDefaults['[mermaid]']['editor.quickSuggestions'], { other: 'on', comments: 'off', strings: 'off' });
+});

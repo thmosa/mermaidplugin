@@ -147,7 +147,12 @@
       "[mermaid]": {
         "editor.tabSize": 2,
         "editor.insertSpaces": true,
-        "editor.autoIndent": "full"
+        "editor.autoIndent": "full",
+        "editor.quickSuggestions": {
+          "other": "on",
+          "comments": "off",
+          "strings": "off"
+        }
       }
     },
     "viewsContainers": {
