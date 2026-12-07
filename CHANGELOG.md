@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.1
+
+- Clicking a note (`Note over …`) in a sequence diagram's preview goes to its line in the code.
+- Participants are suggested as soon as you start typing a line. VS Code turns quick suggestions off when an
+  extension such as Copilot suggests text inline, so the list only opened after an arrow. Mermaid files now turn
+  them on (not in comments or strings); change `editor.quickSuggestions` for `[mermaid]` to turn them off again.
+
 ## 0.8.0
 
 - **Mermaid in Markdown**: diagrams in ` ```mermaid ` code blocks in a Markdown file get the tree and the
